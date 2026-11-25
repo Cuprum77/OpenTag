@@ -72,7 +72,7 @@ def fetch_tags(user, stable_ids=None, manual=False, progress=None):
                     progress(progress=done)
 
             try:
-                payloads = []
+                payloads, failed_targets = [], []
                 if tag.get("compound_name"):
                     payloads.append(fetch_google_locations(
                         path, compound_name=tag["compound_name"], timeout=FETCH_TIMEOUT_SECONDS,
@@ -90,8 +90,11 @@ def fetch_tags(user, stable_ids=None, manual=False, progress=None):
                         subtag = _short(failure.get("name") or failure.get("canonic_id") or "?")
                         error = state.clean_error_message(failure.get("error") or "failed")
                         result["failed"].append({"tag": tag["name"], "subtag": subtag, "error": error})
-                        state.add_alert(user_id, "google", alert_type, error, target=f"{tag['name']} / {subtag}")
+                        failed_targets.append(f"{tag['name']} / {subtag}")
+                        state.add_alert(user_id, "google", alert_type, error, target=failed_targets[-1])
                 result["stored"] += history.store_events(user_id, events)
+                state.resolve_alerts(user_id, "google", state.FETCH_ERROR_TYPES, targets=(tag["name"],),
+                                     prefixes=(tag["name"] + " / ",), keep=failed_targets)
                 result["fetched"].append(tag["name"])
             except Exception as exc:
                 error = state.clean_error_message(exc)
@@ -151,6 +154,7 @@ def sync_with_google(user, manual=False, progress=None):
         db.kv_set(db.user_key(user_id, "google_fetch_not_before"), now + SETTLE_AFTER_SYNC_SECONDS, user_id)
         progress(progress=1)
         status = state.set_status(user_id, "google_keys", True, kind, details=details)
+        state.resolve_alerts(user_id, "google", ("key_sync_error",), targets=("announcements",))
         return "done", status["details"]
     except Exception as exc:
         state.set_status(user_id, "google_keys", False, kind, error=exc)

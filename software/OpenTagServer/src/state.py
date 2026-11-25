@@ -7,6 +7,10 @@ import db
 
 
 DISMISSED_ALERT_RETENTION_SECONDS = 30 * 86400
+# When something works again, alerts about it that failed at most this many times in a row
+# were transient and clear themselves; longer runs stay (marked as working again).
+AUTO_CLEAR_MAX_FAILURES = 3
+FETCH_ERROR_TYPES = ("manual_fetch_error", "auto_fetch_error")
 
 
 def clean_error_message(error):
@@ -40,7 +44,7 @@ def add_alert(user_id, provider, type_, message, target=""):
             (user_id, provider, type_, target),
         ).fetchone()
         if row:
-            conn.execute("UPDATE alerts SET count = count + 1, last_at = ?, message = ? WHERE id = ?",
+            conn.execute("UPDATE alerts SET count = count + 1, last_at = ?, message = ?, resolved_at = NULL WHERE id = ?",
                          (now, message, row["id"]))
         else:
             conn.execute(
@@ -50,12 +54,39 @@ def add_alert(user_id, provider, type_, message, target=""):
             )
 
 
+def resolve_alerts(user_id, provider, types, targets=(), prefixes=(), keep=()):
+    """Something works again: handle its open alerts (matching a target exactly or starting
+    with one of the prefixes, except those in `keep`). Short runs of failures are dismissed,
+    longer ones are kept and marked resolved. Returns (cleared, resolved) counts."""
+    types, targets, keep = tuple(types), set(targets), set(keep)
+    now = int(time.time())
+    cleared = resolved = 0
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT id, target, count FROM alerts WHERE user_id = ? AND provider = ? AND dismissed_at IS NULL "
+            "AND resolved_at IS NULL AND type IN (%s)" % ",".join("?" * len(types)),
+            (user_id, provider, *types),
+        ).fetchall()
+        for row in rows:
+            target = row["target"]
+            if target in keep or not (target in targets or any(target.startswith(p) for p in prefixes)):
+                continue
+            if row["count"] <= AUTO_CLEAR_MAX_FAILURES:
+                conn.execute("UPDATE alerts SET dismissed_at = ? WHERE id = ?", (now, row["id"]))
+                cleared += 1
+            else:
+                conn.execute("UPDATE alerts SET resolved_at = ? WHERE id = ?", (now, row["id"]))
+                resolved += 1
+    return cleared, resolved
+
+
 def list_alerts(user_id):
     rows = db.query(
         "SELECT * FROM alerts WHERE user_id = ? AND dismissed_at IS NULL ORDER BY last_at DESC", (user_id,))
     return [{
         "id": r["id"], "provider": r["provider"], "type": r["type"], "target": r["target"],
         "message": r["message"], "count": r["count"], "first_unix": r["first_at"], "last_unix": r["last_at"],
+        "resolved_unix": r["resolved_at"],
     } for r in rows]
 
 

@@ -893,7 +893,7 @@ function jobCoversDevice(job, device) {
 
 function alertsForDevice(device) {
   const names = device.tags.map(t => t.name);
-  return alertsCache.filter(a => a.target && names.some(n => a.target === n || a.target.startsWith(n + ' / ')));
+  return alertsCache.filter(a => !a.resolved_unix && a.target && names.some(n => a.target === n || a.target.startsWith(n + ' / ')));
 }
 
 // Progress / problems on the rows (updated in place while jobs run).
@@ -1558,7 +1558,7 @@ async function refreshAlerts() {
       try { await postJson('/api/alerts/' + alert.id + '/dismiss'); } finally { refreshAlerts(); }
     });
     const target = alertTarget(alert);
-    return el('div', { className: 'alert-item' }, [
+    return el('div', { className: 'alert-item' + (alert.resolved_unix ? ' resolved' : '') }, [
       PROVIDER_LABEL[alert.provider] ? providerIcon(alert.provider) : faIcon('exclamation-triangle', 'provider-icon'),
       el('div', { className: 'alert-body' }, [
         el('div', { className: 'alert-title' }, [
@@ -1567,6 +1567,7 @@ async function refreshAlerts() {
           alert.count > 1 ? el('span', { className: 'alert-count', text: '×' + alert.count }) : null
         ]),
         el('div', { className: 'alert-message', text: alert.message }),
+        alert.resolved_unix ? el('div', { className: 'alert-resolved' }, [faIcon('check'), ' Working again since ' + formatTime(alert.resolved_unix)]) : null,
         el('small', { text: (alert.count > 1 ? 'first ' + formatTime(alert.first_unix) + ' · last ' : '') + formatTime(alert.last_unix) })
       ]),
       dismiss

@@ -69,6 +69,7 @@ def run_fetch_job(runtime, limiter, user, params, manual, progress, stop_event=N
         raise
     stored = history.store_events(user_id, history.apple_events(payload))
     state.set_status(user_id, "apple", True, kind, details=payload)
+    state.resolve_alerts(user_id, "apple", state.FETCH_ERROR_TYPES, targets=("apple_locations",))
     progress(progress=batch["total"], total=batch["total"])
     logger.info("Apple %s for %s: %d reports, %d new events", kind, username, payload["counts"]["decoded"], stored)
     return "done", {"stored": stored, "reports": payload["counts"]["decoded"], "keys": payload["query"]["ids"],
@@ -162,6 +163,7 @@ def sweep_step(runtime, limiter, user, startup_id):
         logger.info("Apple gap recovery pass complete for %s (%d keys)", user["username"], sweep.get("total", 0))
     db.kv_set(_sweep_key(user_id), sweep, user_id)
     state.set_status(user_id, "apple_singleton", True, "singleton_fetch_location", details=payload)
+    state.resolve_alerts(user_id, "apple", ("auto_fetch_error",), targets=("gap_recovery",))
     return True
 
 

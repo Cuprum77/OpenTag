@@ -125,6 +125,10 @@ MIGRATIONS = [
     CREATE INDEX jobs_queue ON jobs(state, provider, priority, id);
     CREATE INDEX jobs_user ON jobs(user_id, id)
     """,
+    # 4: alerts whose problem went away (kept when it had failed many times in a row)
+    """
+    ALTER TABLE alerts ADD COLUMN resolved_at INTEGER
+    """,
 ]
 
 

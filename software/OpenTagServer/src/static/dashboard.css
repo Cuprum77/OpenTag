@@ -1097,6 +1097,8 @@ body.resizing #map { pointer-events: none; }
 }
 
 .alert-message { overflow-wrap: anywhere; }
+.alert-item.resolved { background: var(--surface-2); border-left-color: var(--ok); }
+.alert-resolved { color: var(--ok); font-weight: 600; margin-top: 2px; }
 .alert-body small { color: var(--muted); }
 
 /* device list */
